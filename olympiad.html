@@ -34,6 +34,11 @@ Category:
 Level from <select id="lo"></select> to <select id="hi"></select>
 </p>
 <p>
+Sort by <select id="sort1"></select>
+then <select id="sort2"></select>
+then <select id="sort3"></select>
+</p>
+<p>
 <label><input type="checkbox" id="showDone"> Include problems I've done</label>
 </p>
 <p><button type="button" id="random">Random problem</button></p>
@@ -210,6 +215,34 @@ LEVELS.forEach(function (n) {
 lo.value = 1;
 hi.value = 4;
 
+// Sorting: up to three keys, applied in order; ties end on the problem number.
+var SORTS = {
+  "": ["(nothing)", null],
+  dateUp: ["date, oldest first", function (a, b) { return a.n - b.n; }],
+  dateDown: ["date, newest first", function (a, b) { return b.n - a.n; }],
+  levelUp: ["level, easiest first", function (a, b) { return a.level - b.level; }],
+  levelDown: ["level, hardest first", function (a, b) { return b.level - a.level; }],
+  topic: ["topic", function (a, b) { return a.cat < b.cat ? -1 : a.cat > b.cat ? 1 : 0; }]
+};
+var sorters = ["sort1", "sort2", "sort3"].map(function (id, i) {
+  var sel = document.getElementById(id);
+  Object.keys(SORTS).forEach(function (k) {
+    if (k || i) sel.add(new Option(SORTS[k][0], k));
+  });
+  sel.value = i ? "" : "dateUp";
+  return sel;
+});
+function sortList(list) {
+  var fns = sorters.map(function (sel) { return SORTS[sel.value][1]; }).filter(Boolean);
+  return list.sort(function (a, b) {
+    for (var i = 0; i < fns.length; i++) {
+      var d = fns[i](a, b);
+      if (d) return d;
+    }
+    return a.n - b.n;
+  });
+}
+
 var current = null;
 
 function matching() {
@@ -270,7 +303,7 @@ function renderPick() {
 }
 
 function render() {
-  var list = matching();
+  var list = sortList(matching());
   var doneCount = Object.keys(done).length;
   document.getElementById("count").textContent =
     list.length + " problems match. " + doneCount + " done in total.";
