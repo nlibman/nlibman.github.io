@@ -162,11 +162,19 @@ EXTRA.forEach(function (c) {
   });
 });
 
-// IMO Shortlist: the first five problems in each of A, C, N every year.
-// (Some of these are also that year's IMO problems.)
+// IMO Shortlist: the first five problems in each of A, C, N every year,
+// leaving out the ones that became that year's IMO problems (listed here).
+var ON_IMO = {
+  2006: "C2 N1 N4", 2007: "A1", 2008: "A2 A1 C4", 2009: "N1 A3", 2010: "A1 N5 C4",
+  2011: "A1 C3 C1 N5", 2012: "A3 A1", 2013: "N2 C2 A3", 2014: "A1 C3 N3 C5",
+  2015: "C2 N5 A4 C5", 2016: "C4 N3", 2017: "N1 C5 C4", 2018: "A2 C4 C2 N4",
+  2019: "A1 C5 N1 C3", 2020: "A4 C3 N3", 2021: "N2 A4 C3", 2022: "C2 A3 N4",
+  2023: "N1 A3 C3", 2024: "A1 N4 C4"
+};
 for (var y = 2006; y <= 2024; y++) {
   ["A", "C", "N"].forEach(function (cat, ci) {
     for (var k = 1; k <= 5; k++) {
+      if ((" " + ON_IMO[y] + " ").indexOf(" " + cat + k + " ") >= 0) continue;
       PROBLEMS.push({
         id: "ISL " + y + "/" + cat + k,
         cat: cat,
