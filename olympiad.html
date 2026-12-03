@@ -68,10 +68,13 @@ var DATA = {
 var CONTESTS = ["JMO", "USAMO", "IMO"];
 var LEVELS = [1, 2, 3, 4];
 
-// Other contests: per year, "subject + difficulty rating" for each problem in order.
-// Level comes from the rating: up to 10 is level 2, 15-25 is level 3, 30 and up is level 4.
+// Other contests: per year, one item per problem in order: subject letter, then
+// (where there is one) a difficulty rating.
+// byRating: up to 10 is level 2, 15-25 is level 3, 30 and up is level 4.
+function byRating(i, n, rating) { return rating <= 10 ? 2 : rating <= 25 ? 3 : 4; }
+var EVAN = "https://web.evanchen.cc/exams/";
 var EXTRA = [
-  { name: "TSTST", file: function (y) { return "TSTST-" + y + ".pdf"; }, years: {
+  { name: "TSTST", level: byRating, url: function (y) { return EVAN + "TSTST-" + y + ".pdf"; }, years: {
     2014: "C10 G15 A25 A10 C20 N25",
     2015: "A10 G20 N40 A30 N10 C55",
     2016: "A25 G30 N40 C20 C25 G45",
@@ -79,7 +82,7 @@ var EXTRA = [
     2018: "N10 C15 G30 N10 G20 A30 C25 N20 C45",
     2019: "A20 G20 C45 C15 G25 N50 N15 C10 G40",
     2020: "C10 G25 N40 N15 C25 G25 A25 N25 C45" } },
-  { name: "TST", file: function (y) { return "IMO-" + y + "-TST.pdf"; }, years: {
+  { name: "TST", level: byRating, url: function (y) { return EVAN + "IMO-" + y + "-TST.pdf"; }, years: {
     2014: "G0 N40 C35 A5 G10 N30",
     2015: "G20 N25 C25 A10 C10 G35",
     2016: "C10 G20 N30 N10 A25 G40",
@@ -88,12 +91,30 @@ var EXTRA = [
     2019: "G20 N40 C50 N10 C30 G40",
     2020: "A15 G35 C45 C20 N25 G55",
     2021: "N10 G45 A40" } },
-  { name: "USEMO", file: function (y) { return "USEMO-" + y + ".pdf"; }, years: {
+  { name: "USEMO", level: byRating, url: function (y) { return EVAN + "USEMO-" + y + ".pdf"; }, years: {
     2019: "G10 N35 C50 N10 C25 G40",
     2020: "N5 C30 G45 A25 G20 N40",
     2021: "C10 N20 G50 G15 A35 C40",
     2022: "C20 A25 G40 G15 N30 A35",
-    2023: "N15 A25 G40 G10 C30 A35" } }
+    2023: "N15 A25 G40 G10 C30 A35" } },
+  // EGMO: two days, half the problems each. Slot in the day gives the level.
+  { name: "EGMO",
+    level: function (i, n) { var slot = i % (n / 2); return n === 6 ? [1, 3, 4][slot] : slot + 1; },
+    url: function (y, i, n) {
+      return "https://www.egmo.org/egmos/egmo" + (y - 2011) + "/paper-day" + (i < n / 2 ? 1 : 2) + "-English.pdf";
+    },
+    years: {
+    2012: "G C A C N C G C",
+    2013: "G C N N G C", 2014: "A G N C C A", 2015: "G C N A C G", 2016: "A G C G C N",
+    2017: "G A C C N G", 2018: "G N C C G N", 2019: "A C G G C C", 2020: "N A G C G N",
+    2021: "N A G G C N", 2022: "G A N A C G", 2023: "A G C C N G", 2024: "A G N C N A",
+    2025: "N A G G C C", 2026: "C N A A G N" } },
+  { name: "APMO",
+    level: function (i) { return [2, 3, 3, 4, 4][i]; },
+    url: function (y) { return "https://www.apmo-official.org/static/problems/apmo" + y + "_prb.pdf"; },
+    years: {
+    2010: "G N C G A", 2012: "G C N G A", 2020: "G A C A C",
+    2021: "A N G C A", 2022: "N G N C A", 2023: "C N G A C" } }
 ];
 var CATNAME = { A: "Algebra", C: "Combinatorics", N: "Number theory" };
 
@@ -117,14 +138,14 @@ CONTESTS.forEach(function (c, ci) {
 
 EXTRA.forEach(function (c) {
   Object.keys(c.years).forEach(function (year) {
-    c.years[year].split(" ").forEach(function (item, i) {
+    c.years[year].split(" ").forEach(function (item, i, all) {
       var cat = item.charAt(0), rating = +item.slice(1);
       if (cat === "G") return;
       PROBLEMS.push({
         id: c.name + " " + year + "/" + (i + 1),
         cat: cat,
-        level: rating <= 10 ? 2 : rating <= 25 ? 3 : 4,
-        url: "https://web.evanchen.cc/exams/" + c.file(year),
+        level: c.level(i, all.length, rating),
+        url: c.url(+year, i, all.length),
         site: "PDF"
       });
     });
