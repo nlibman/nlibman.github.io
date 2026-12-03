@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Olympiad problem picker</title>
+</head>
+<body>
+<p><a href="index.html">Home</a></p>
+<h1>Olympiad problem picker</h1>
+
+<details>
+<summary>Back up or move my progress</summary>
+<p>Progress is saved in this browser only. To move it to another device, copy this text and load it there.</p>
+<p><textarea id="backup" rows="6" cols="40"></textarea></p>
+<p><button type="button" id="load">Load progress from the box</button> <span id="loadMsg"></span></p>
+</details>
+
+<p>
+Level 1: JMO 1/4<br>
+Level 2: JMO 2/5, USAMO/IMO 1/4<br>
+Level 3: JMO 3/6, USAMO/IMO 2/5<br>
+Level 4: USAMO/IMO 3/6+
+</p>
+
+<form id="filters">
+<p>
+Category:
+<label><input type="checkbox" name="cat" value="A" checked> A</label>
+<label><input type="checkbox" name="cat" value="C" checked> C</label>
+<label><input type="checkbox" name="cat" value="N" checked> N</label>
+</p>
+<p>
+Level from <select id="lo"></select> to <select id="hi"></select>
+</p>
+<p>
+<label><input type="checkbox" id="showDone"> Include problems I've done</label>
+</p>
+<p><button type="button" id="random">Random problem</button></p>
+</form>
+
+<div id="pick"></div>
+
+<p id="count"></p>
+
+<table border="1" cellpadding="4">
+<thead><tr><th>Problem</th><th>Cat</th><th>Level</th><th>Statement</th><th>Done</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+
+<script>
+// One string per year, one letter per problem 1-6 (A, C, G, N).
+var DATA = {
+  JMO: { name: "USAJMO", first: 2010, years: [
+    "CAGNCG","NAGCGN","GAACNG","NCGCGA","AGANCG","ANGAGC","GNCCGA","NNGNGC","CAGACC",
+    "CAGGCA","CGCGCA","AGCCCA","NCGGNA","NGCCNG","GCNCAG","ANCAGN","NCGGNC"] },
+  USAMO: { name: "USAMO", first: 1996, years: [
+    "ACGCGN","NGNGAN","NGACNG","CGNACG",
+    "AACCGA","CGAGNC","CAAACC","NGAGAC","GNCCAA","CNGCCN","NANACG","AGCCNG","NGCCCC",
+    "GCCAGN","GCAGNC","ACGNGC","ACNAGC","GCCANG","AAACGN","NGCCNA","CNGAGC","NCGCCA",
+    "AANCGC","AGNCNA","GCNCCA","GCCCAG","CGANCC","GACNCG","NANCGA","NACGNC","ACGNGN"] },
+  IMO: { name: "IMO", first: 1997, years: [
+    "CGACNN","GCNNGA","GACNGA",
+    "GACCNG","GACAGA","CGANAG","CNGGAN","GACAGN","GAANGC","GCANNC","AGCGNA","GANACG",
+    "NGAGAC","AGAGCA","NCACNG","GACAGA","NCGGAC","ACGGCC","CNGGAA","GCNNAC","NACGCN",
+    "GACCNG","AGCNCG","GACCNC","AAGGCA","CANGNC","NGAACG","ANCGCA","CGNNAC","NGCCAN"] }
+};
+var CONTESTS = ["JMO", "USAMO", "IMO"];
+var LEVELS = [1, 2, 3, 4];
+
+// Other contests: per year, "subject + difficulty rating" for each problem in order.
+// Level comes from the rating: up to 10 is level 2, 15-25 is level 3, 30 and up is level 4.
+var EXTRA = [
+  { name: "TSTST", file: function (y) { return "TSTST-" + y + ".pdf"; }, years: {
+    2014: "C10 G15 A25 A10 C20 N25",
+    2015: "A10 G20 N40 A30 N10 C55",
+    2016: "A25 G30 N40 C20 C25 G45",
+    2017: "G10 C15 A25 N5 G15 A30",
+    2018: "N10 C15 G30 N10 G20 A30 C25 N20 C45",
+    2019: "A20 G20 C45 C15 G25 N50 N15 C10 G40",
+    2020: "C10 G25 N40 N15 C25 G25 A25 N25 C45" } },
+  { name: "TST", file: function (y) { return "IMO-" + y + "-TST.pdf"; }, years: {
+    2014: "G0 N40 C35 A5 G10 N30",
+    2015: "G20 N25 C25 A10 C10 G35",
+    2016: "C10 G20 N30 N10 A25 G40",
+    2017: "C15 G25 A40 C25 G30 N35",
+    2018: "N25 A30 C45 C15 G30 C45",
+    2019: "G20 N40 C50 N10 C30 G40",
+    2020: "A15 G35 C45 C20 N25 G55",
+    2021: "N10 G45 A40" } },
+  { name: "USEMO", file: function (y) { return "USEMO-" + y + ".pdf"; }, years: {
+    2019: "G10 N35 C50 N10 C25 G40",
+    2020: "N5 C30 G45 A25 G20 N40",
+    2021: "C10 N20 G50 G15 A35 C40",
+    2022: "C20 A25 G40 G15 N30 A35",
+    2023: "N15 A25 G40 G10 C30 A35" } }
+];
+var CATNAME = { A: "Algebra", C: "Combinatorics", N: "Number theory" };
+
+var PROBLEMS = [];
+CONTESTS.forEach(function (c, ci) {
+  DATA[c].years.forEach(function (letters, yi) {
+    var year = DATA[c].first + yi;
+    for (var p = 1; p <= 6; p++) {
+      var cat = letters.charAt(p - 1);
+      if (cat === "G") continue;
+      PROBLEMS.push({
+        id: c + " " + year + "/" + p,
+        cat: cat,
+        level: (ci ? 2 : 1) + (p - 1) % 3,
+        url: "https://artofproblemsolving.com/wiki/index.php/" + year + "_" + DATA[c].name + "_Problems",
+        site: "AoPS"
+      });
+    }
+  });
+});
+
+EXTRA.forEach(function (c) {
+  Object.keys(c.years).forEach(function (year) {
+    c.years[year].split(" ").forEach(function (item, i) {
+      var cat = item.charAt(0), rating = +item.slice(1);
+      if (cat === "G") return;
+      PROBLEMS.push({
+        id: c.name + " " + year + "/" + (i + 1),
+        cat: cat,
+        level: rating <= 10 ? 2 : rating <= 25 ? 3 : 4,
+        url: "https://web.evanchen.cc/exams/" + c.file(year),
+        site: "PDF"
+      });
+    });
+  });
+});
+
+var KEY = "olympiad-done";
+var done = {};
+try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { done = {}; }
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(done)); } catch (e) {}
+  document.getElementById("backup").value = JSON.stringify(done);
+}
+
+var lo = document.getElementById("lo"), hi = document.getElementById("hi");
+LEVELS.forEach(function (n) {
+  lo.add(new Option(n, n));
+  hi.add(new Option(n, n));
+});
+lo.value = 1;
+hi.value = 4;
+
+var current = null;
+
+function matching() {
+  var cats = {};
+  var boxes = document.querySelectorAll("input[name=cat]:checked");
+  for (var i = 0; i < boxes.length; i++) cats[boxes[i].value] = true;
+  var a = +lo.value, b = +hi.value;
+  if (a > b) { var t = a; a = b; b = t; }
+  var showDone = document.getElementById("showDone").checked;
+  return PROBLEMS.filter(function (p) {
+    return cats[p.cat] && p.level >= a && p.level <= b && (showDone || !done[p.id]);
+  });
+}
+
+function doneBox(p) {
+  var label = document.createElement("label");
+  var box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = !!done[p.id];
+  box.onchange = function () {
+    if (box.checked) { var d = new Date(); done[p.id] = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+    else delete done[p.id];
+    save();
+    render();
+  };
+  label.appendChild(box);
+  label.appendChild(document.createTextNode(done[p.id] ? " " + done[p.id] : " done"));
+  return label;
+}
+
+function link(p) {
+  var a = document.createElement("a");
+  a.href = p.url;
+  a.target = "_blank";
+  a.rel = "noopener";
+  a.textContent = p.site;
+  return a;
+}
+
+function renderPick() {
+  var box = document.getElementById("pick");
+  box.textContent = "";
+  if (!current) return;
+  var h = document.createElement("h2");
+  h.textContent = current.id;
+  var p = document.createElement("p");
+  p.appendChild(document.createTextNode(CATNAME[current.cat] + ", level " + current.level + ". "));
+  p.appendChild(link(current));
+  p.appendChild(document.createTextNode(" "));
+  p.appendChild(doneBox(current));
+  box.appendChild(h);
+  box.appendChild(p);
+}
+
+function render() {
+  var list = matching();
+  var doneCount = Object.keys(done).length;
+  document.getElementById("count").textContent =
+    list.length + " problems match. " + doneCount + " done in total.";
+  var rows = document.getElementById("rows");
+  rows.textContent = "";
+  list.forEach(function (p) {
+    var tr = rows.insertRow();
+    tr.insertCell().textContent = p.id;
+    tr.insertCell().textContent = p.cat;
+    tr.insertCell().textContent = p.level;
+    tr.insertCell().appendChild(link(p));
+    tr.insertCell().appendChild(doneBox(p));
+  });
+  renderPick();
+}
+
+document.getElementById("random").onclick = function () {
+  var list = matching().filter(function (p) { return !done[p.id]; });
+  if (!list.length) list = matching();
+  current = list.length ? list[Math.floor(Math.random() * list.length)] : null;
+  renderPick();
+  if (!current) document.getElementById("pick").textContent = "Nothing matches those filters.";
+};
+
+document.getElementById("filters").onchange = render;
+
+document.getElementById("load").onclick = function () {
+  var msg = document.getElementById("loadMsg");
+  try {
+    var data = JSON.parse(document.getElementById("backup").value);
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error();
+    var clean = {};
+    PROBLEMS.forEach(function (p) { if (data[p.id]) clean[p.id] = String(data[p.id]); });
+    done = clean;
+    save();
+    render();
+    msg.textContent = "Loaded " + Object.keys(done).length + " done problems.";
+  } catch (e) {
+    msg.textContent = "That text isn't a valid backup.";
+  }
+};
+
+save();
+render();
+</script>
+</body>
+</html>
