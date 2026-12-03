@@ -38,9 +38,6 @@ Sort by <select id="sort1"></select>
 then <select id="sort2"></select>
 then <select id="sort3"></select>
 </p>
-<p>
-<label><input type="checkbox" id="showDone"> Include problems I've done</label>
-</p>
 <p><button type="button" id="random">Random problem</button></p>
 </form>
 
@@ -251,9 +248,8 @@ function matching() {
   for (var i = 0; i < boxes.length; i++) cats[boxes[i].value] = true;
   var a = +lo.value, b = +hi.value;
   if (a > b) { var t = a; a = b; b = t; }
-  var showDone = document.getElementById("showDone").checked;
   return PROBLEMS.filter(function (p) {
-    return cats[p.cat] && p.level >= a && p.level <= b && (showDone || !done[p.id]);
+    return cats[p.cat] && p.level >= a && p.level <= b;
   });
 }
 
