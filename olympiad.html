@@ -44,7 +44,7 @@ Level from <select id="lo"></select> to <select id="hi"></select>
 <p id="count"></p>
 
 <table border="1" cellpadding="4">
-<thead><tr><th>Problem</th><th>Cat</th><th>Level</th><th>Statement</th><th>Done</th></tr></thead>
+<thead><tr><th>#</th><th>Problem</th><th>Cat</th><th>Level</th><th>Statement</th><th>Done</th></tr></thead>
 <tbody id="rows"></tbody>
 </table>
 
@@ -152,6 +152,18 @@ EXTRA.forEach(function (c) {
   });
 });
 
+// Number the problems oldest to newest: by year, then by when the contest
+// falls in the year, then by problem number.
+var SEASON = ["TST", "APMO", "USAMO", "JMO", "EGMO", "TSTST", "IMO", "USEMO"];
+PROBLEMS.forEach(function (p) {
+  var m = /^(\w+) (\d+)\/(\d+)$/.exec(p.id);
+  p.sort = [+m[2], SEASON.indexOf(m[1]), +m[3]];
+});
+PROBLEMS.sort(function (a, b) {
+  return a.sort[0] - b.sort[0] || a.sort[1] - b.sort[1] || a.sort[2] - b.sort[2];
+});
+PROBLEMS.forEach(function (p, i) { p.n = i + 1; });
+
 var KEY = "olympiad-done";
 var done = {};
 try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { done = {}; }
@@ -212,7 +224,7 @@ function renderPick() {
   box.textContent = "";
   if (!current) return;
   var h = document.createElement("h2");
-  h.textContent = current.id;
+  h.textContent = "#" + current.n + ": " + current.id;
   var p = document.createElement("p");
   p.appendChild(document.createTextNode(CATNAME[current.cat] + ", level " + current.level + ". "));
   p.appendChild(link(current));
@@ -231,6 +243,7 @@ function render() {
   rows.textContent = "";
   list.forEach(function (p) {
     var tr = rows.insertRow();
+    tr.insertCell().textContent = p.n;
     tr.insertCell().textContent = p.id;
     tr.insertCell().textContent = p.cat;
     tr.insertCell().textContent = p.level;
