@@ -70,7 +70,8 @@ var CONTESTS = ["JMO", "USAMO", "IMO"];
 var AOPS = {
   JMO: "c3420_usajmo", USAMO: "c3409_usamo", IMO: "c3222_imo",
   TSTST: "c3424_usa_tstst", TST: "c3411_usa_team_selection_test",
-  EGMO: "c3246_egmo", APMO: "c3226_apmo"
+  EGMO: "c3246_egmo", APMO: "c3226_apmo", USEMO: "c1204474_ersatz_mo_usemo",
+  JBMO: "c3227_junior_balkan_mo", ISL: "c3223_imo_shortlist"
 };
 function aops(c) { return "https://artofproblemsolving.com/community/" + AOPS[c]; }
 var LEVELS = [1, 2, 3, 4];
@@ -121,7 +122,11 @@ var EXTRA = [
     url: function (y) { return "https://www.apmo-official.org/static/problems/apmo" + y + "_prb.pdf"; },
     years: {
     2010: "G N C G A", 2012: "G C N G A", 2020: "G A C A C",
-    2021: "A N G C A", 2022: "N G N C A", 2023: "C N G A C" } }
+    2021: "A N G C A", 2022: "N G N C A", 2023: "C N G A C" } },
+  { name: "JBMO",
+    level: function (i) { return i < 3 ? 1 : 2; },
+    years: {
+    2010: "A N G C", 2012: "A G C N", 2013: "N G A C", 2014: "N G A C", 2015: "N A G C" } }
 ];
 var CATNAME = { A: "Algebra", C: "Combinatorics", N: "Number theory" };
 
@@ -151,16 +156,33 @@ EXTRA.forEach(function (c) {
         id: c.name + " " + year + "/" + (i + 1),
         cat: cat,
         level: c.level(i, all.length, rating),
-        links: (AOPS[c.name] ? [["AoPS", aops(c.name)]] : []).concat([["PDF", c.url(+year, i, all.length)]])
+        links: [["AoPS", aops(c.name)]].concat(c.url ? [["PDF", c.url(+year, i, all.length)]] : [])
       });
     });
   });
 });
 
+// IMO Shortlist: the first five problems in each of A, C, N every year.
+// (Some of these are also that year's IMO problems.)
+for (var y = 2006; y <= 2024; y++) {
+  ["A", "C", "N"].forEach(function (cat, ci) {
+    for (var k = 1; k <= 5; k++) {
+      PROBLEMS.push({
+        id: "ISL " + y + "/" + cat + k,
+        cat: cat,
+        level: k <= 2 ? 2 : k <= 4 ? 3 : 4,
+        links: [["AoPS", aops("ISL")]],
+        sort: [y, 8.5, ci * 10 + k]
+      });
+    }
+  });
+}
+
 // Number the problems oldest to newest: by year, then by when the contest
 // falls in the year, then by problem number.
-var SEASON = ["TST", "APMO", "USAMO", "JMO", "EGMO", "TSTST", "IMO", "USEMO"];
+var SEASON = ["TST", "APMO", "USAMO", "JMO", "EGMO", "JBMO", "TSTST", "IMO", "USEMO"];
 PROBLEMS.forEach(function (p) {
+  if (p.sort) return;
   var m = /^(\w+) (\d+)\/(\d+)$/.exec(p.id);
   p.sort = [+m[2], SEASON.indexOf(m[1]), +m[3]];
 });
