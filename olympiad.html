@@ -31,6 +31,7 @@ Category:
 <label><input type="checkbox" name="cat" value="A" checked> A</label>
 <label><input type="checkbox" name="cat" value="C" checked> C</label>
 <label><input type="checkbox" name="cat" value="N" checked> N</label>
+<label><input type="checkbox" name="cat" value="G"> G</label>
 </p>
 <p>
 Level from <select id="lo"></select> to <select id="hi"></select>
@@ -127,7 +128,7 @@ var EXTRA = [
     years: {
     2010: "A N G C", 2012: "A G C N", 2013: "N G A C", 2014: "N G A C", 2015: "N A G C" } }
 ];
-var CATNAME = { A: "Algebra", C: "Combinatorics", N: "Number theory" };
+var CATNAME = { A: "Algebra", C: "Combinatorics", G: "Geometry", N: "Number theory" };
 
 var PROBLEMS = [];
 CONTESTS.forEach(function (c, ci) {
@@ -135,7 +136,6 @@ CONTESTS.forEach(function (c, ci) {
     var year = DATA[c].first + yi;
     for (var p = 1; p <= 6; p++) {
       var cat = letters.charAt(p - 1);
-      if (cat === "G") continue;
       PROBLEMS.push({
         id: c + " " + year + "/" + p,
         cat: cat,
@@ -150,7 +150,6 @@ EXTRA.forEach(function (c) {
   Object.keys(c.years).forEach(function (year) {
     c.years[year].split(" ").forEach(function (item, i, all) {
       var cat = item.charAt(0), rating = +item.slice(1);
-      if (cat === "G") return;
       PROBLEMS.push({
         id: c.name + " " + year + "/" + (i + 1),
         cat: cat,
@@ -161,17 +160,18 @@ EXTRA.forEach(function (c) {
   });
 });
 
-// IMO Shortlist: the first five problems in each of A, C, N every year,
+// IMO Shortlist: the first five problems in each of A, C, G, N every year,
 // leaving out the ones that became that year's IMO problems (listed here).
 var ON_IMO = {
-  2006: "C2 N1 N4", 2007: "A1", 2008: "A2 A1 C4", 2009: "N1 A3", 2010: "A1 N5 C4",
-  2011: "A1 C3 C1 N5", 2012: "A3 A1", 2013: "N2 C2 A3", 2014: "A1 C3 N3 C5",
-  2015: "C2 N5 A4 C5", 2016: "C4 N3", 2017: "N1 C5 C4", 2018: "A2 C4 C2 N4",
-  2019: "A1 C5 N1 C3", 2020: "A4 C3 N3", 2021: "N2 A4 C3", 2022: "C2 A3 N4",
-  2023: "N1 A3 C3", 2024: "A1 N4 C4"
+  2006: "G1 C2 N1 N4", 2007: "A1 G4 G1", 2008: "G1 A2 A1 C4", 2009: "N1 G2 A3 G1",
+  2010: "A1 G4 G2 N5 C4", 2011: "A1 C3 C1 N5", 2012: "G1 A3 A1 G5", 2013: "N2 C2 G1 A3",
+  2014: "A1 G5 G1 C3 N3 C5", 2015: "C2 N5 G2 A4 C5", 2016: "G1 C4 N3", 2017: "N1 G2 C5 C4",
+  2018: "G1 A2 C4 C2 N4", 2019: "A1 G3 C5 N1 C3", 2020: "G2 A4 C3 N3", 2021: "N2 G2 A4 C3",
+  2022: "C2 A3 G1 N4", 2023: "N1 G4 A3 C3", 2024: "A1 G2 N4 C4"
 };
 for (var y = 2006; y <= 2024; y++) {
-  ["A", "C", "N"].forEach(function (cat, ci) {
+  ["A", "C", "G", "N"].forEach(function (cat) {
+    var ci = "ACGN".indexOf(cat);
     for (var k = 1; k <= 5; k++) {
       if ((" " + ON_IMO[y] + " ").indexOf(" " + cat + k + " ") >= 0) continue;
       PROBLEMS.push({
@@ -185,8 +185,10 @@ for (var y = 2006; y <= 2024; y++) {
   });
 }
 
-// Number the problems oldest to newest: by year, then by when the contest
-// falls in the year, then by problem number.
+// Put the problems in order, oldest to newest: by year, then by when the contest
+// falls in the year, then by problem number. A, C and N problems are numbered
+// in that order; geometry was added later, so its numbers follow on after
+// them and the earlier numbers stay as they were.
 var SEASON = ["TST", "APMO", "USAMO", "JMO", "EGMO", "JBMO", "TSTST", "IMO", "USEMO"];
 PROBLEMS.forEach(function (p) {
   if (p.sort) return;
@@ -196,7 +198,11 @@ PROBLEMS.forEach(function (p) {
 PROBLEMS.sort(function (a, b) {
   return a.sort[0] - b.sort[0] || a.sort[1] - b.sort[1] || a.sort[2] - b.sort[2];
 });
-PROBLEMS.forEach(function (p, i) { p.n = i + 1; });
+(function () {
+  var n = 0;
+  PROBLEMS.forEach(function (p, i) { p.t = i; if (p.cat !== "G") p.n = ++n; });
+  PROBLEMS.forEach(function (p) { if (p.cat === "G") p.n = ++n; });
+})();
 
 // Progress lives in a secret GitHub gist, read and written with a personal
 // access token that works as the password. Without the token nothing is shown
@@ -361,11 +367,11 @@ LEVELS.forEach(function (n) {
 lo.value = 1;
 hi.value = 4;
 
-// Sorting: up to three keys, applied in order; ties end on the problem number.
+// Sorting: up to three keys, applied in order; ties end on date order.
 var SORTS = {
   "": ["(nothing)", null],
-  dateUp: ["date, oldest first", function (a, b) { return a.n - b.n; }],
-  dateDown: ["date, newest first", function (a, b) { return b.n - a.n; }],
+  dateUp: ["date, oldest first", function (a, b) { return a.t - b.t; }],
+  dateDown: ["date, newest first", function (a, b) { return b.t - a.t; }],
   levelUp: ["level, easiest first", function (a, b) { return a.level - b.level; }],
   levelDown: ["level, hardest first", function (a, b) { return b.level - a.level; }],
   topic: ["topic", function (a, b) { return a.cat < b.cat ? -1 : a.cat > b.cat ? 1 : 0; }]
@@ -385,7 +391,7 @@ function sortList(list) {
       var d = fns[i](a, b);
       if (d) return d;
     }
-    return a.n - b.n;
+    return a.t - b.t;
   });
 }
 
