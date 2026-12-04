@@ -9,12 +9,14 @@
 <p><a href="index.html">Home</a></p>
 <h1>Olympiad problem picker</h1>
 
-<details>
-<summary>Back up or move my progress</summary>
-<p>Progress is saved in this browser only. To move it to another device, copy this text and load it there.</p>
-<p><textarea id="backup" rows="6" cols="40"></textarea></p>
-<p><button type="button" id="load">Load progress from the box</button> <span id="loadMsg"></span></p>
-</details>
+<form id="signin">
+<p>
+<label>Password (GitHub token): <input type="password" id="token" autocomplete="current-password" size="30"></label>
+<button type="submit">Sign in</button>
+</p>
+</form>
+<p id="signedin" hidden>Signed in. <button type="button" id="signout">Sign out</button></p>
+<p id="status"></p>
 
 <p>
 Level 1: JMO 1/4<br>
@@ -196,13 +198,160 @@ PROBLEMS.sort(function (a, b) {
 });
 PROBLEMS.forEach(function (p, i) { p.n = i + 1; });
 
-var KEY = "olympiad-done";
-var done = {};
-try { done = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { done = {}; }
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(done)); } catch (e) {}
-  document.getElementById("backup").value = JSON.stringify(done);
+// Progress lives in a secret GitHub gist, read and written with a personal
+// access token that works as the password. Without the token nothing is shown
+// and nothing can be changed. This browser keeps a copy (KEY) and a list of
+// changes not yet saved to the gist (PENDING), so nothing is lost offline.
+var KEY = "olympiad-done", TOKEN = "olympiad-token", GIST = "olympiad-gist", PENDING = "olympiad-pending";
+var FILE = "olympiad-progress.json";
+var API = "https://api.github.com";
+function get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function put(k, v) {
+  try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {}
 }
+function readJSON(text, empty) {
+  try {
+    var v = JSON.parse(text);
+    return v && typeof v === "object" && Array.isArray(v) === Array.isArray(empty) ? v : empty;
+  } catch (e) { return empty; }
+}
+var token = get(TOKEN);
+var done = token ? readJSON(get(KEY), {}) : {};
+var pending = readJSON(get(PENDING), []);
+
+function status(text) { document.getElementById("status").textContent = text; }
+function showAccount() {
+  document.getElementById("signin").hidden = !!token;
+  document.getElementById("signedin").hidden = !token;
+}
+
+// One change: set a date, or remove (v null). A "soft" change only fills in a
+// problem the gist doesn't have yet (used to bring in this browser's old progress).
+function apply(map, op) {
+  if (op.soft) { if (!map[op.id]) map[op.id] = op.v; }
+  else if (op.v) map[op.id] = op.v;
+  else delete map[op.id];
+}
+
+function gh(method, path, body) {
+  return fetch(API + path, {
+    method: method,
+    cache: "no-store",
+    headers: { Authorization: "Bearer " + token, Accept: "application/vnd.github+json" },
+    body: body ? JSON.stringify(body) : undefined
+  }).then(function (r) {
+    if (!r.ok) { var e = new Error("GitHub error " + r.status); e.status = r.status; throw e; }
+    return r.json();
+  });
+}
+
+function newGist() {
+  var files = {};
+  files[FILE] = { content: "{}" };
+  return gh("POST", "/gists", { description: "Olympiad problem picker progress", public: false, files: files });
+}
+async function findGist() {
+  for (var page = 1; page <= 10; page++) {
+    var list = await gh("GET", "/gists?per_page=100&page=" + page);
+    for (var i = 0; i < list.length; i++) if (list[i].files && list[i].files[FILE]) return list[i].id;
+    if (list.length < 100) break;
+  }
+  return (await newGist()).id;
+}
+
+async function syncOnce() {
+  var id = get(GIST), gist;
+  if (id) {
+    try { gist = await gh("GET", "/gists/" + id); }
+    catch (e) { if (e.status !== 404) throw e; id = null; }
+  }
+  if (!id) {
+    id = await findGist();
+    put(GIST, id);
+    gist = await gh("GET", "/gists/" + id);
+  }
+  var file = gist.files && gist.files[FILE];
+  if (file && file.truncated) throw new Error("progress file too large");
+  var remote = {}, raw = readJSON(file ? file.content : "{}", {});
+  Object.keys(raw).forEach(function (k) { if (typeof raw[k] === "string") remote[k] = raw[k]; });
+  var before = JSON.stringify(remote);
+  var ops = pending.slice();
+  ops.forEach(function (op) { apply(remote, op); });
+  var after = JSON.stringify(remote);
+  if (after !== before) {
+    var files = {};
+    files[FILE] = { content: after };
+    await gh("PATCH", "/gists/" + id, { files: files });
+  }
+  pending = pending.slice(ops.length);
+  put(PENDING, JSON.stringify(pending));
+  put(KEY, after);
+  done = remote;
+  pending.forEach(function (op) { apply(done, op); });
+}
+
+var chain = Promise.resolve();
+function sync() {
+  chain = chain.then(async function () {
+    if (!token) return;
+    status("Syncing...");
+    try {
+      do { await syncOnce(); } while (pending.length);
+      status("Progress is saved.");
+    } catch (e) {
+      if (e.status === 401) {
+        token = null;
+        put(TOKEN, null);
+        if (!pending.length) put(KEY, null);
+        done = {};
+        showAccount();
+        status("That token didn't work (wrong, expired or revoked). Sign in again.");
+      } else if (e.status === 403 || e.status === 404) {
+        status("The token can't use gists. It needs the Gists permission set to read and write.");
+      } else {
+        status("Couldn't reach GitHub. Changes are kept in this browser and saved on the next try.");
+      }
+    }
+    render();
+  });
+}
+
+function change(id, v) {
+  var op = { id: id, v: v };
+  pending.push(op);
+  put(PENDING, JSON.stringify(pending));
+  apply(done, op);
+  put(KEY, JSON.stringify(done));
+  sync();
+}
+
+document.getElementById("signin").onsubmit = function (ev) {
+  ev.preventDefault();
+  var box = document.getElementById("token");
+  var t = box.value.trim();
+  if (!t) return;
+  box.value = "";
+  token = t;
+  put(TOKEN, t);
+  // Bring along progress saved in this browser before sign-in existed.
+  var old = readJSON(get(KEY), {});
+  Object.keys(old).forEach(function (id) {
+    if (typeof old[id] === "string") pending.push({ id: id, v: old[id], soft: true });
+  });
+  put(PENDING, JSON.stringify(pending));
+  showAccount();
+  sync();
+};
+document.getElementById("signout").onclick = function () {
+  token = null;
+  put(TOKEN, null);
+  put(GIST, null);
+  if (!pending.length) put(KEY, null);
+  done = {};
+  showAccount();
+  status("Signed out.");
+  render();
+};
 
 var lo = document.getElementById("lo"), hi = document.getElementById("hi");
 LEVELS.forEach(function (n) {
@@ -254,14 +403,14 @@ function matching() {
 }
 
 function doneBox(p) {
+  if (!token) return document.createTextNode("");
   var label = document.createElement("label");
   var box = document.createElement("input");
   box.type = "checkbox";
   box.checked = !!done[p.id];
   box.onchange = function () {
-    if (box.checked) { var d = new Date(); done[p.id] = d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
-    else delete done[p.id];
-    save();
+    var d = new Date();
+    change(p.id, box.checked ? d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2) : null);
     render();
   };
   label.appendChild(box);
@@ -302,7 +451,7 @@ function render() {
   var list = sortList(matching());
   var doneCount = Object.keys(done).length;
   document.getElementById("count").textContent =
-    list.length + " problems match. " + doneCount + " done in total.";
+    list.length + " problems match. " + (token ? doneCount + " done in total." : "Sign in to see and track progress.");
   var rows = document.getElementById("rows");
   rows.textContent = "";
   list.forEach(function (p) {
@@ -327,24 +476,9 @@ document.getElementById("random").onclick = function () {
 
 document.getElementById("filters").onchange = render;
 
-document.getElementById("load").onclick = function () {
-  var msg = document.getElementById("loadMsg");
-  try {
-    var data = JSON.parse(document.getElementById("backup").value);
-    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error();
-    var clean = {};
-    PROBLEMS.forEach(function (p) { if (data[p.id]) clean[p.id] = String(data[p.id]); });
-    done = clean;
-    save();
-    render();
-    msg.textContent = "Loaded " + Object.keys(done).length + " done problems.";
-  } catch (e) {
-    msg.textContent = "That text isn't a valid backup.";
-  }
-};
-
-save();
+showAccount();
 render();
+sync();
 </script>
 </body>
 </html>
